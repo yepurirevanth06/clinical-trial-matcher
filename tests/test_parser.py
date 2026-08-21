@@ -10,7 +10,7 @@ import uuid
 
 import pytest
 
-from app.models.criteria import NodeType, Operator
+from app.models.criteria import Operator
 from app.models.trial import Trial, TrialStatus
 from app.services.parser import parse_eligibility
 
