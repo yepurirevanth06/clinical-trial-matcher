@@ -135,8 +135,23 @@ def compare(op: Operator | None, actual: Any, expected: str) -> tuple[Verdict, s
             Operator.LT: left < right,
             Operator.LTE: left <= right,
         }[op]
-        symbol = {Operator.GT: ">", Operator.GTE: ">=", Operator.LT: "<", Operator.LTE: "<="}[op]
-        return (Verdict.PASS if hit else Verdict.FAIL), f"{left} {symbol} {right}"
+        # Describe what's true of the patient, not the operator restated as a
+        # symbol -- "71 <= 65" reads as a false claim when it's reporting a
+        # failed check. is_upper_bound picks "exceeds the maximum" vs "falls
+        # short of the minimum" so the phrasing matches which side failed.
+        is_upper_bound = op in (Operator.LT, Operator.LTE)
+        bound_word = {
+            Operator.GT: "minimum (exclusive) of",
+            Operator.GTE: "minimum of",
+            Operator.LT: "maximum (exclusive) of",
+            Operator.LTE: "maximum of",
+        }[op]
+        if hit:
+            reason = f"{left:g} meets the {bound_word} {right:g}"
+        else:
+            relation = "exceeds" if is_upper_bound else "falls short of"
+            reason = f"{left:g} {relation} the {bound_word} {right:g}"
+        return (Verdict.PASS if hit else Verdict.FAIL), reason
 
     if op is Operator.IN:
         # Comma-separated because `value` is String(255). Values containing a
@@ -238,7 +253,9 @@ def evaluate(node: CriteriaNode, patient: Patient, as_of: date | None = None) ->
     # criterion means the patient is ineligible, so a PASS becomes a FAIL.
     if node.is_exclusion:
         result.verdict = _invert(result.verdict)
-        result.reason = f"exclusion inverted: {result.reason}"
+        presence = "NOT PRESENT" if result.verdict is Verdict.PASS else "PRESENT"
+        criterion = node.raw_text or result.reason
+        result.reason = f"excluded criterion {presence}: {criterion}"
 
     return result
 

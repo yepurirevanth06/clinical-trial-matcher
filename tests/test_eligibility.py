@@ -182,7 +182,7 @@ def test_exclusion_inverts_after_the_subtree_resolves():
     node = _leaf("conditions", Operator.CONTAINS, "I10", exclusion=True)
     result = evaluate(node, p, AS_OF)
     assert result.verdict is Verdict.FAIL
-    assert "exclusion" in result.reason
+    assert "excluded criterion PRESENT" in result.reason
 
 
 def test_exclusion_on_a_subtree_inverts_the_whole_branch():
