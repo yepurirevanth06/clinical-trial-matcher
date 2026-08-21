@@ -36,6 +36,10 @@ class Trial(Base, UUIDMixin, TimestampMixin):
     start_date: Mapped[date | None] = mapped_column(Date)
     last_synced_at: Mapped[date | None] = mapped_column(Date)
 
+    # Raw eligibility prose from CT.gov, kept so the week-4 parser has
+    # something to parse -- previously fetched and discarded in sync.py.
+    eligibility_text: Mapped[str | None] = mapped_column(Text)
+
     # GENERATED ALWAYS column -- Postgres computes it. FetchedValue tells
     # SQLAlchemy the DB owns this value so it is never included in an INSERT
     # or UPDATE; naming a generated column in a write is a hard error.

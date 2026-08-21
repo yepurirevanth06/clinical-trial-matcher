@@ -34,7 +34,6 @@ async def _sync(condition: str | None, max_pages: int) -> dict:
     try:
         async with session_factory() as session:
             async for study in client.iter_studies(condition=condition, max_pages=max_pages):
-                study.pop("eligibility_text", None)  # week 3 parses this into the tree
                 study["last_synced_at"] = date.today()
                 batch.append(study)
                 seen += 1
@@ -74,6 +73,7 @@ async def _upsert(session, rows: list[dict]) -> None:
             "conditions": stmt.excluded.conditions,
             "locations": stmt.excluded.locations,
             "last_synced_at": stmt.excluded.last_synced_at,
+            "eligibility_text": stmt.excluded.eligibility_text,
         },
     )
     await session.execute(stmt)
