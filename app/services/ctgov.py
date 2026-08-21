@@ -5,6 +5,7 @@ and leave persistence to the caller. Keeping I/O separate from the write path
 means the sync task can be tested with a fake client and no network.
 """
 
+import asyncio
 import logging
 from collections.abc import AsyncIterator
 from datetime import date
@@ -163,6 +164,8 @@ class ClinicalTrialsClient:
         """
         async with httpx.AsyncClient(timeout=self._timeout) as http:
             for i in range(0, len(nct_ids), chunk_size):
+                if i > 0:
+                    await asyncio.sleep(0.5)
                 chunk = nct_ids[i : i + chunk_size]
                 params: dict[str, Any] = {
                     "filter.ids": ",".join(chunk),
@@ -187,7 +190,6 @@ class ClinicalTrialsClient:
     ) -> dict | None:
         """Exponential backoff on transient failures. 4xx other than 429 is a
         bug in our request, so retrying just wastes time -- we fail fast."""
-        import asyncio
 
         for attempt in range(self._max_retries):
             try:
