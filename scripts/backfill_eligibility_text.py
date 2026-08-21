@@ -35,7 +35,8 @@ async def backfill() -> None:
 
     updated = 0
     async with maker() as session:
-        nct_ids = (await session.scalars(select(Trial.nct_id).where(Trial.eligibility_text.is_(None)))).all()
+        stmt = select(Trial.nct_id).where(Trial.eligibility_text.is_(None))
+        nct_ids = (await session.scalars(stmt)).all()
         print(f"backfilling eligibility_text for {len(nct_ids)} trial(s)")
 
         seen: set[str] = set()
