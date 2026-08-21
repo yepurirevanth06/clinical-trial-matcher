@@ -50,12 +50,22 @@ Docker · GitHub Actions
 | 1 | Auth, RBAC, models, migrations, patients endpoints, CI | done |
 | 2 | ClinicalTrials.gov sync, full-text search, caching, indexing | done |
 | 3 | Explainable eligibility rule engine and match endpoint | done |
-| 4 | Criteria parser (free text to tree), deploy | in progress |
+| 4 | Criteria parser (built, tested, coverage-measured), deploy | in progress |
 
-**Current limitation:** criteria trees are hand-authored. ClinicalTrials.gov
-publishes eligibility as free prose, and parsing that into typed comparisons is
-week 4's work. Three trials have curated trees; the match endpoint returns 404
-with "no parsed eligibility criteria" for everything else.
+**Current limitation:** criteria trees are still hand-authored for 3 trials
+and the match endpoint 404s with "no parsed eligibility criteria" for
+everything else. A free-text parser exists (`app/services/parser.py`) and
+handles a deliberately narrow set of patterns -- numeric age bounds, explicit
+single-sex restriction, and a small whitelist of named lab thresholds
+(FEV1, eGFR, HbA1c, eosinophil count). Measured against all 1,827 synced
+trials (`scripts/measure_parser_coverage.py`): **39.8% parse at least one
+leaf** (26.5% an age bound, 18.3% a lab threshold, 0.2% an explicit sex
+restriction -- most trials simply state sex is unrestricted). Everything
+else -- disease-specific diagnostic criteria, prior-therapy history,
+procedural requirements -- is left unparsed rather than guessed at. The
+parser is not yet wired into the sync/seed pipeline, so it does not yet
+create `CriteriaNode` rows for these trials; that wiring is the remaining
+week-4 work.
 
 ## Quick start
 
