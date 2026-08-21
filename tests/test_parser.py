@@ -23,7 +23,13 @@ def trial() -> Trial:
 
 
 def _leaf(nodes, field, operator=None):
-    return [n for n in nodes if n.field == field and (operator is None or n.operator == operator)]
+    if not nodes:
+        return []
+    root = nodes[0]
+    return [
+        n for n in root.children
+        if n.field == field and (operator is None or n.operator == operator)
+    ]
 
 
 def test_age_range_with_gender_not_restricted(trial):
@@ -130,3 +136,15 @@ def test_unwhitelisted_lab_name_is_skipped(trial):
     text = "Inclusion Criteria:\n\n* Chronic Airways Assessment Test (CAAT) \u226510"
     nodes = parse_eligibility(trial, text)
     assert nodes == []
+
+
+def test_parsed_leaves_are_wrapped_in_a_single_root_and_node(trial):
+    text = "Inclusion Criteria:\n\n* 18 years or older"
+    nodes = parse_eligibility(trial, text)
+    assert len(nodes) == 1
+    root = nodes[0]
+    assert root.node_type.value == "and"
+    assert root.is_exclusion is False
+    assert root.parent_id is None
+    assert len(root.children) == 1
+    assert root.children[0].parent is root

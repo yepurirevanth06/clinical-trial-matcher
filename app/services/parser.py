@@ -238,4 +238,15 @@ def parse_eligibility(trial: Trial, text: str | None) -> list[CriteriaNode]:
                 continue
             # No match: skip, per the narrow-scope design.
 
-    return leaves
+    if not leaves:
+        return []
+
+    root = CriteriaNode(
+        trial_id=trial.id,
+        node_type=NodeType.AND,
+        is_exclusion=False,
+        ordering=0,
+    )
+    for leaf in leaves:
+        leaf.parent = root
+    return [root]
