@@ -46,7 +46,7 @@ async def measure() -> None:
                 zero_leaf_samples.append(nct_id)
             continue
         any_leaf += 1
-        fields = {n.field for n in nodes if n.field}
+        fields = {n.field for n in nodes[0].children if n.field}
         if "age" in fields:
             with_age += 1
         if "sex" in fields:
