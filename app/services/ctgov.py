@@ -150,6 +150,38 @@ class ClinicalTrialsClient:
                 if not page_token:
                     return
 
+
+    async def iter_studies_by_ids(
+        self, nct_ids: list[str], chunk_size: int = 50
+    ) -> AsyncIterator[dict]:
+        """Yield normalised studies for a known set of NCT IDs.
+
+        Unlike iter_studies, this does not filter by overallStatus -- a
+        backfill wants eligibility_text for every trial already in our DB,
+        regardless of whether it is still recruiting. chunk_size is kept
+        conservative since CT.gov does not document a hard cap on filter.ids.
+        """
+        async with httpx.AsyncClient(timeout=self._timeout) as http:
+            for i in range(0, len(nct_ids), chunk_size):
+                chunk = nct_ids[i : i + chunk_size]
+                params: dict[str, Any] = {
+                    "filter.ids": ",".join(chunk),
+                    "pageSize": chunk_size,
+                    "fields": FIELDS,
+                }
+                data = await self._get_with_retry(http, params)
+                if data is None:
+                    logger.error("ctgov: backfill chunk failed, ids=%s", chunk)
+                    continue
+                returned_ids = set()
+                for study in data.get("studies", []):
+                    normalised = normalise(study)
+                    if normalised is not None:
+                        returned_ids.add(normalised.get("nct_id"))
+                        yield normalised
+                missing = set(chunk) - returned_ids
+                if missing:
+                    logger.warning("ctgov: no data returned for %s", sorted(missing))
     async def _get_with_retry(
         self, http: httpx.AsyncClient, params: dict
     ) -> dict | None:
