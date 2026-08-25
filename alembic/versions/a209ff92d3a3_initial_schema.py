@@ -96,4 +96,15 @@ def downgrade() -> None:
     op.drop_table('trials')
     op.drop_index(op.f('ix_patients_external_id'), table_name='patients')
     op.drop_table('patients')
+    # The five enum types above are Postgres objects independent of the
+    # tables that reference them -- drop_table() removes the columns but
+    # leaves the types in place. Without this, `downgrade base` followed by
+    # `upgrade head` fails with "type ... already exists". Order doesn't
+    # matter here since every table (and thus every column referencing
+    # these types) is already gone by this point.
+    op.execute("DROP TYPE IF EXISTS patient_sex")
+    op.execute("DROP TYPE IF EXISTS trial_status")
+    op.execute("DROP TYPE IF EXISTS user_role")
+    op.execute("DROP TYPE IF EXISTS node_type")
+    op.execute("DROP TYPE IF EXISTS criteria_operator")
     # ### end Alembic commands ###
