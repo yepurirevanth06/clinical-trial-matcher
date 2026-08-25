@@ -1,4 +1,5 @@
 import asyncio
+import os
 from logging.config import fileConfig
 
 from sqlalchemy import pool
@@ -16,6 +17,37 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+
+
+def _guard_destructive_downgrade() -> None:
+    """Refuse `alembic downgrade` against a non-test database.
+
+    tests/conftest.py refuses to run against anything not ending in
+    _test, added after a schema-drop helper destroyed the dev database.
+    This is the equivalent guard for env.py: `alembic upgrade` is safe to
+    run against the real dev DB and stays unaffected, but `downgrade`
+    drops tables (and, since the enum-type fix, Postgres types), and it
+    ran through this same entrypoint with no check at all before.
+    """
+    cmd_opts = getattr(config, "cmd_opts", None)
+    cmd = getattr(cmd_opts, "cmd", None)
+    is_downgrade = bool(cmd and cmd[0].__name__ == "downgrade")
+    if not is_downgrade:
+        return
+
+    db_name = settings.database_url.rsplit("/", 1)[-1]
+    if db_name.endswith("_test"):
+        return
+
+    if os.environ.get("CONFIRM_DESTRUCTIVE_MIGRATION") != "1":
+        raise RuntimeError(
+            f"Refusing to downgrade database {db_name!r}: it does not end in "
+            "_test, and downgrade drops tables and types. Set "
+            "CONFIRM_DESTRUCTIVE_MIGRATION=1 if this is really what you want."
+        )
+
+
+_guard_destructive_downgrade()
 
 
 def run_migrations_offline() -> None:
