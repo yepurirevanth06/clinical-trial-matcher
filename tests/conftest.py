@@ -1,13 +1,15 @@
+import asyncio
 import os
+import subprocess
 from collections.abc import AsyncGenerator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from app.core.config import settings
 from app.core.deps import get_current_user  # noqa: F401  (kept for override examples)
-from app.db.registry import Base
 from app.db.session import get_db
 from app.main import app
 
@@ -31,13 +33,50 @@ if not TEST_DB_URL.rstrip("/").endswith("_test"):
     )
 
 
+def _run_migrations_sync() -> None:
+    """Run `alembic upgrade head` as a subprocess against ctm_test.
+
+    Subprocess rather than Alembic's Python API: env.py's
+    run_migrations_online() calls asyncio.run(...), which raises if invoked
+    from inside an already-running event loop -- exactly the situation
+    pytest-asyncio creates for every test. A subprocess sidesteps that
+    entirely, and as a bonus exercises the literal CLI path that actually
+    runs in CI and in a developer's terminal, rather than a Python-API
+    shortcut that could drift from it.
+    """
+    env = {**os.environ, "POSTGRES_DB": "ctm_test"}
+    result = subprocess.run(
+        ["alembic", "upgrade", "head"],
+        cwd="/code",
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(
+            f"alembic upgrade head failed in test fixture:\n"
+            f"stdout: {result.stdout}\nstderr: {result.stderr}"
+        )
+
+
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    engine = create_async_engine(TEST_DB_URL)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
-        await conn.run_sync(Base.metadata.create_all)
+    setup_engine = create_async_engine(TEST_DB_URL)
 
+    # DROP SCHEMA rather than Base.metadata.drop_all: drop_all only removes
+    # tables, not the five Postgres enum types, which would otherwise
+    # survive into the next migration's CREATE TYPE and raise
+    # DuplicateObjectError -- the same gap fixed in the downgrade path.
+    async with setup_engine.begin() as conn:
+        await conn.execute(text("DROP SCHEMA public CASCADE"))
+        await conn.execute(text("CREATE SCHEMA public"))
+    # Dispose before migrating: nothing should hold a connection while a
+    # separate process runs DDL against the same database.
+    await setup_engine.dispose()
+
+    await asyncio.to_thread(_run_migrations_sync)
+
+    engine = create_async_engine(TEST_DB_URL)
     maker = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
     async with maker() as session:
         yield session
