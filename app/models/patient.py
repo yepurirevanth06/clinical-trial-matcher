@@ -1,7 +1,8 @@
 import enum
 from datetime import date
 
-from sqlalchemy import JSON, Date, Enum, String
+from sqlalchemy import Date, Enum, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base, TimestampMixin, UUIDMixin
@@ -23,6 +24,6 @@ class Patient(Base, UUIDMixin, TimestampMixin):
     sex: Mapped[Sex] = mapped_column(Enum(Sex, name="patient_sex"), nullable=False)
 
     # Week 3 feeds these into the rule engine.
-    conditions: Mapped[list] = mapped_column(JSON, default=list)   # ICD-10 codes
-    medications: Mapped[list] = mapped_column(JSON, default=list)
-    lab_values: Mapped[dict] = mapped_column(JSON, default=dict)   # {"egfr": 42.0}
+    conditions: Mapped[list] = mapped_column(JSONB, default=list)   # ICD-10 codes
+    medications: Mapped[list] = mapped_column(JSONB, default=list)
+    lab_values: Mapped[dict] = mapped_column(JSONB, default=dict)   # {"egfr": 42.0}
