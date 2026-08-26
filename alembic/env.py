@@ -11,7 +11,8 @@ from app.core.config import settings
 from app.db.registry import Base  # imports every model
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+if not config.get_main_option("sqlalchemy.url"):
+    config.set_main_option("sqlalchemy.url", settings.database_url)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
@@ -74,6 +75,14 @@ async def run_migrations_online() -> None:
         config.get_section(config.config_ini_section, {}),
         prefix="sqlalchemy.",
         poolclass=pool.NullPool,
+        # asyncpg caches prepared statements client-side by query text. In a
+        # test fixture that runs upgrade/downgrade cycles rapidly against
+        # the same connection, a cached plan can reference a type OID from
+        # before a DROP TYPE, producing a DuplicateObjectError that does not
+        # match real catalog state. Disabling the cache trades a small
+        # amount of performance -- irrelevant for a migration runner -- for
+        # correctness under repeated schema churn.
+        connect_args={"statement_cache_size": 0},
     )
     async with connectable.connect() as connection:
         await connection.run_sync(do_run_migrations)
