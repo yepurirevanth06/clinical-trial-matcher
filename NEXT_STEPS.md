@@ -117,3 +117,36 @@ Abandoned after several rounds. What we learned:
 
 Not blocking anything. The `jsonb_path_ops` GIN index and the raw-SQL parts of
 both week-2 migrations remain untested by the suite; that is the residual risk.
+
+## Resolved: migrations now run in the test fixture (2026-08-26)
+
+The three blockers above are all fixed, and the abandoned attempt above
+succeeded on retry:
+
+1. **DROP TYPE gap** -- `alembic/versions/a209ff92d3a3_initial_schema.py`'s
+   `downgrade()` now explicitly drops all five enum types after the tables
+   that reference them. Verified with a real `downgrade base` -> `upgrade
+   head` cycle against ctm_test.
+2. **env.py's unconditional URL override** -- the note above claimed this was
+   "made conditional," but the code still did it unconditionally. Actually
+   fixed this time: `config.set_main_option(...)` only fires if nothing
+   (e.g. a test fixture) has already set a URL.
+3. **The "empty schema, still DuplicateObjectError" mystery** -- root cause
+   was asyncpg's client-side prepared-statement cache. A cached plan from
+   before a DROP TYPE can reference a since-recycled type OID, raising
+   DuplicateObjectError against catalog state that no longer exists by the
+   time the error surfaces. Fixed by passing
+   `connect_args={"statement_cache_size": 0}` to the migration engine in
+   env.py. This was invisible to `\dT` checks because the schema genuinely
+   was empty -- the staleness was client-side, not in Postgres.
+
+`tests/conftest.py`'s `db_session` fixture now does `DROP SCHEMA public
+CASCADE` + `CREATE SCHEMA public`, then runs `alembic upgrade head` as a
+subprocess (not the Python API -- `env.py`'s `asyncio.run()` raises inside
+pytest-asyncio's already-running loop) before each test.
+
+**Cost:** ~12.5s -> ~29.8s for the full suite (71 tests). Traded knowingly:
+tests now exercise the real migration SQL, closing the exact class of bug
+that caused the `search_vector` drift (model and migration silently
+producing different schemas). The `jsonb_path_ops` GIN index and both
+week-2 migrations' raw SQL are now genuinely covered.
